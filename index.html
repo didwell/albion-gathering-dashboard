@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Albion Gathering Tools Dashboard</title>
+    <title>Albion Gathering Tools – Multi-City Prices</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
@@ -12,80 +12,105 @@
             color: #e0e0e0;
             padding: 20px;
         }
-        .container { max-width: 1200px; margin: 0 auto; }
+        .container { max-width: 1300px; margin: 0 auto; }
         h1 { text-align: center; color: #f0c27b; margin-bottom: 20px; }
+        .debug-box {
+            background: #0f1a2f;
+            border: 1px solid #f0c27b;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            overflow-x: auto;
+            display: none; /* Hidden by default – click to show */
+        }
+        .show-debug-btn {
+            background: #2d2d44;
+            color: #f0f0f0;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 10px 0;
+        }
+        .debug-box pre {
+            white-space: pre-wrap;
+            font-size: 13px;
+            color: #aaa;
+        }
         .controls {
-            display: flex; justify-content: center; align-items: center; margin-bottom: 20px;
-            gap: 15px; flex-wrap: wrap;
+            display: flex; justify-content: center; gap: 15px; margin-bottom: 20px;
+            flex-wrap: wrap; align-items: center;
         }
-        select, button {
+        button {
             padding: 10px 18px; border: none; border-radius: 6px;
-            font-size: 16px; background: #2d2d44; color: #f0f0f0; cursor: pointer;
+            font-size: 16px; background: #e09f3e; color: #1a1a2e;
+            font-weight: bold; cursor: pointer;
         }
-        button { background: #e09f3e; color: #1a1a2e; font-weight: bold; }
         button:hover { background: #f0c27b; }
-        .loading, .info-note { text-align: center; margin: 20px; color: #aaa; }
+        .loading { text-align: center; margin: 20px; color: #aaa; }
         .error { color: #e74c3c; text-align: center; padding: 15px; background: #2d1f1f; border-radius: 8px; margin: 20px 0; }
         table {
             width: 100%; border-collapse: collapse; margin-top: 15px;
             background: #16213e; border-radius: 12px; overflow: hidden;
             box-shadow: 0 10px 25px rgba(0,0,0,0.5);
         }
-        th, td { padding: 12px 15px; text-align: center; border-bottom: 1px solid #2d2d44; }
+        th, td { padding: 10px 12px; text-align: center; border-bottom: 1px solid #2d2d44; }
         th { background: #0f3460; color: #f0c27b; font-weight: 600; }
         tr:hover { background: rgba(224, 159, 62, 0.1); }
-        .profit-positive { color: #2ecc71; font-weight: bold; }
-        .profit-negative { color: #e74c3c; font-weight: bold; }
+        .best-price { color: #2ecc71; font-weight: bold; }
         .na { color: #888; font-style: italic; }
         .tool-name { text-align: left; }
-        @media (max-width: 768px) {
-            th, td { padding: 8px 10px; font-size: 14px; }
+        .material-note { font-size: 0.85em; color: #aaa; }
+        @media (max-width: 900px) {
+            th, td { padding: 6px 8px; font-size: 13px; }
         }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1>⛏️ Albion Gathering Tools Dashboard</h1>
-        <p style="text-align:center; margin-bottom:20px; color:#aaa;">
-            Live prices from <a href="https://www.albion-online-data.com/" target="_blank" style="color:#e09f3e;">Albion Data Project</a>.
+        <h1>⛏️ Albion Gathering Tools – All Cities Price Check</h1>
+        <p style="text-align:center; margin-bottom:10px; color:#aaa;">
+            Live sell prices from <a href="https://www.albion-online-data.com/" target="_blank" style="color:#e09f3e;">Albion Data Project</a>
         </p>
+
+        <button class="show-debug-btn" id="toggle-debug">🔍 Show Raw API Data (for debugging)</button>
+        <div class="debug-box" id="debug-box">
+            <pre id="debug-output">Loading debug data...</pre>
+        </div>
+
         <div class="controls">
-            <label for="city-select">City:</label>
-            <select id="city-select">
-                <option value="Caerleon" selected>Caerleon</option>
-                <option value="Bridgewatch">Bridgewatch</option>
-                <option value="Lymhurst">Lymhurst</option>
-                <option value="Martlock">Martlock</option>
-                <option value="Thetford">Thetford</option>
-                <option value="FortSterling">Fort Sterling</option>
-            </select>
-            <button id="refresh-btn">🔄 Refresh Data</button>
+            <button id="refresh-btn">🔄 Refresh Prices</button>
         </div>
-        <div id="loading-message" class="loading">Connecting to Albion Data API...</div>
-        <div id="info-note" class="info-note" style="display:none;">
-            ⚠️ Some prices are missing right now. Profit is only shown when all data is available.
-        </div>
+
+        <div id="loading-message" class="loading">Connecting to API...</div>
         <div id="error-container"></div>
-        <table id="dashboard-table" style="display:none;">
+
+        <table id="main-table" style="display:none;">
             <thead>
                 <tr>
                     <th>Tool</th>
-                    <th>Sell Price</th>
-                    <th>Material Cost (Buy Order)</th>
-                    <th>Profit</th>
-                    <th>Required Materials</th>
+                    <th>Caerleon</th>
+                    <th>Bridgewatch</th>
+                    <th>Lymhurst</th>
+                    <th>Martlock</th>
+                    <th>Thetford</th>
+                    <th>Fort Sterling</th>
+                    <th>Best Sell</th>
+                    <th>Material Cost*</th>
+                    <th>Profit*</th>
                 </tr>
             </thead>
             <tbody id="table-body"></tbody>
         </table>
-        <p style="text-align:center; margin-top:20px; font-size:14px; color:#777;">
-            Material costs use max buy order prices for bars, planks, and leather.<br>
-            Profit = Sell Price (min) - Total Material Cost.
+
+        <p style="text-align:center; margin-top:15px; color:#777; font-size:14px;">
+            * Material cost & profit are calculated using <strong>Caerleon</strong> buy orders for bars, planks, and leather (one city example).<br>
+            Green cells = best price across cities. <em>Data may be missing if the API has no recent orders.</em>
         </p>
     </div>
 
     <script>
-        // ==================== ITEM IDS ====================
+        // ==================== ITEM LISTS ====================
         const tools = [
             'T4_PICKAXE','T5_PICKAXE','T6_PICKAXE','T7_PICKAXE','T8_PICKAXE',
             'T4_SKINNINGKNIFE','T5_SKINNINGKNIFE','T6_SKINNINGKNIFE','T7_SKINNINGKNIFE','T8_SKINNINGKNIFE',
@@ -111,13 +136,8 @@
             8: { bars: 32, planks: 32, leather: 1 }
         };
 
-        function getToolMaterials(tier) {
-            return {
-                bars: `T${tier}_METALBAR`,
-                planks: `T${tier}_PLANKS`,
-                leather: `T${tier}_LEATHER`
-            };
-        }
+        const cities = ['Caerleon','Bridgewatch','Lymhurst','Martlock','Thetford','FortSterling'];
+        const server = 'west';
 
         function toolDisplayName(itemId) {
             const parts = itemId.split('_');
@@ -132,91 +152,115 @@
             return `${tier} ${type}`;
         }
 
-        // ==================== API FETCH ====================
-        const server = 'west';
-        const locations = 'Caerleon,Bridgewatch,Lymhurst,Martlock,Thetford,FortSterling';
-        let priceData = {};
+        let priceMap = {};  // key: `${item_id}_${city}` -> price object (sell_price_min, buy_price_max)
 
+        // ==================== FETCH ====================
         async function fetchAllPrices() {
             const allItems = [...tools, ...refinedMats];
-            const url = `https://${server}.albion-online-data.com/api/v2/stats/prices/${allItems.join(',')}.json?locations=${locations}`;
+            const url = `https://${server}.albion-online-data.com/api/v2/stats/prices/${allItems.join(',')}.json?locations=${cities.join(',')}`;
 
             document.getElementById('loading-message').style.display = 'block';
-            document.getElementById('dashboard-table').style.display = 'none';
+            document.getElementById('main-table').style.display = 'none';
             document.getElementById('error-container').innerHTML = '';
-            document.getElementById('info-note').style.display = 'none';
 
             try {
                 const response = await fetch(url);
                 if (!response.ok) throw new Error(`HTTP ${response.status} - ${response.statusText}`);
                 const data = await response.json();
 
-                // Build price map
-                priceData = {};
+                // Store raw data for debugging
+                window.rawApiResponse = data;
+
+                // Build map
+                priceMap = {};
                 data.forEach(entry => {
-                    const key = `${entry.item_id}_${entry.city}`;
-                    priceData[key] = entry;
+                    const key = entry.item_id + '_' + entry.city;
+                    priceMap[key] = entry;
                 });
 
+                // Show raw debug info
+                const debugOutput = document.getElementById('debug-output');
+                if (data.length === 0) {
+                    debugOutput.textContent = '⚠️ The API returned an empty array. No data available at all.';
+                } else {
+                    // Show first 5 entries as sample
+                    const sample = data.slice(0, 10);
+                    debugOutput.textContent = JSON.stringify(sample, null, 2)
+                        + (data.length > 10 ? `\n\n... and ${data.length - 10} more entries.` : '');
+                }
+
                 document.getElementById('loading-message').style.display = 'none';
-                document.getElementById('dashboard-table').style.display = 'table';
-                renderTable(document.getElementById('city-select').value);
+                document.getElementById('main-table').style.display = 'table';
+                renderTable();
             } catch (error) {
                 document.getElementById('loading-message').style.display = 'none';
-                document.getElementById('error-container').innerHTML = 
-                    `<div class="error">⚠️ Failed to fetch data: ${error.message}. Please try again later.</div>`;
+                document.getElementById('error-container').innerHTML =
+                    `<div class="error">⚠️ Failed to fetch data: ${error.message}. Check the console (F12) for details.</div>`;
+                console.error(error);
             }
         }
 
         // ==================== RENDER TABLE ====================
-        function renderTable(city) {
+        function renderTable() {
             const tbody = document.getElementById('table-body');
             tbody.innerHTML = '';
 
-            let hasAnyIncomplete = false;
+            // We'll calculate material cost for Caerleon only (as an example)
+            const buyCity = 'Caerleon';
 
             tools.forEach(toolId => {
                 const tierMatch = toolId.match(/^T(\d+)_/);
                 if (!tierMatch) return;
                 const tier = parseInt(tierMatch[1]);
-                const toolKey = `${toolId}_${city}`;
-                const toolPrice = priceData[toolKey];
 
-                // Tool sell price
-                const sellPrice = (toolPrice && toolPrice.sell_price_min > 0) ? toolPrice.sell_price_min : null;
+                // Sell prices per city
+                let sellPrices = {};
+                let bestPrice = -1;
+                let bestCity = '';
 
-                // Materials cost
-                const mats = getToolMaterials(tier);
-                const amounts = recipeAmounts[tier];
-                const requiredMats = [
-                    { id: mats.bars, qty: amounts.bars },
-                    { id: mats.planks, qty: amounts.planks },
-                    { id: mats.leather, qty: amounts.leather }
-                ];
-
-                let totalMatCost = 0;
-                let matDetailsParts = [];
-                let allMatsAvailable = true;
-
-                requiredMats.forEach(mat => {
-                    const matKey = `${mat.id}_${city}`;
-                    const matData = priceData[matKey];
-                    if (!matData || matData.buy_price_max === 0) {
-                        allMatsAvailable = false;
-                        matDetailsParts.push(`${mat.qty}x ${mat.id} (N/A)`);
+                cities.forEach(city => {
+                    const key = toolId + '_' + city;
+                    const entry = priceMap[key];
+                    // Use sell_price_min if it exists and > 0
+                    if (entry && typeof entry.sell_price_min === 'number' && entry.sell_price_min > 0) {
+                        sellPrices[city] = entry.sell_price_min;
+                        if (entry.sell_price_min > bestPrice) {
+                            bestPrice = entry.sell_price_min;
+                            bestCity = city;
+                        }
                     } else {
-                        const unitPrice = matData.buy_price_max;
-                        totalMatCost += unitPrice * mat.qty;
-                        matDetailsParts.push(`${mat.qty}x ${mat.id} (@${unitPrice.toLocaleString()})`);
+                        sellPrices[city] = null;
                     }
                 });
 
-                if (!allMatsAvailable || sellPrice === null) {
-                    hasAnyIncomplete = true;
+                // Material cost (Caerleon only)
+                const mats = {
+                    bars: `T${tier}_METALBAR`,
+                    planks: `T${tier}_PLANKS`,
+                    leather: `T${tier}_LEATHER`
+                };
+                const amounts = recipeAmounts[tier];
+                let materialCost = null;
+                let calcError = false;
+
+                const barEntry = priceMap[mats.bars + '_' + buyCity];
+                const plankEntry = priceMap[mats.planks + '_' + buyCity];
+                const leatherEntry = priceMap[mats.leather + '_' + buyCity];
+
+                if (barEntry && barEntry.buy_price_max > 0 &&
+                    plankEntry && plankEntry.buy_price_max > 0 &&
+                    leatherEntry && leatherEntry.buy_price_max > 0) {
+                    materialCost = barEntry.buy_price_max * amounts.bars +
+                                   plankEntry.buy_price_max * amounts.planks +
+                                   leatherEntry.buy_price_max * amounts.leather;
                 }
 
-                // Profit only if we have everything
-                const profit = (sellPrice !== null && allMatsAvailable) ? sellPrice - totalMatCost : null;
+                // Profit only if we have a sell price in Caerleon and material cost
+                const caerleonSell = sellPrices['Caerleon'] || null;
+                let profit = null;
+                if (caerleonSell && materialCost !== null) {
+                    profit = caerleonSell - materialCost;
+                }
 
                 const row = document.createElement('tr');
 
@@ -226,50 +270,63 @@
                 nameCell.textContent = toolDisplayName(toolId);
                 row.appendChild(nameCell);
 
-                // Sell price
-                const sellCell = document.createElement('td');
-                sellCell.textContent = sellPrice !== null ? sellPrice.toLocaleString() + ' silver' : 'N/A';
-                sellCell.className = sellPrice === null ? 'na' : '';
-                row.appendChild(sellCell);
+                // City sell price cells
+                cities.forEach(city => {
+                    const cell = document.createElement('td');
+                    if (sellPrices[city] !== null) {
+                        cell.textContent = sellPrices[city].toLocaleString();
+                        if (city === bestCity) {
+                            cell.className = 'best-price';
+                        }
+                    } else {
+                        cell.textContent = 'N/A';
+                        cell.className = 'na';
+                    }
+                    row.appendChild(cell);
+                });
 
-                // Material cost
+                // Best sell summary
+                const bestCell = document.createElement('td');
+                if (bestCity) {
+                    bestCell.innerHTML = `<span class="best-price">${bestPrice.toLocaleString()}</span><br><small>${bestCity}</small>`;
+                } else {
+                    bestCell.innerHTML = '<span class="na">N/A</span>';
+                }
+                row.appendChild(bestCell);
+
+                // Material cost cell
                 const matCell = document.createElement('td');
-                matCell.textContent = allMatsAvailable ? totalMatCost.toLocaleString() + ' silver' : 'N/A';
-                matCell.className = !allMatsAvailable ? 'na' : '';
+                if (materialCost !== null) {
+                    matCell.textContent = materialCost.toLocaleString();
+                } else {
+                    matCell.textContent = 'N/A';
+                    matCell.className = 'na';
+                }
                 row.appendChild(matCell);
 
-                // Profit
+                // Profit cell
                 const profitCell = document.createElement('td');
                 if (profit !== null) {
                     profitCell.textContent = (profit >= 0 ? '+' : '') + profit.toLocaleString() + ' silver';
-                    profitCell.className = profit >= 0 ? 'profit-positive' : 'profit-negative';
+                    profitCell.style.color = profit >= 0 ? '#2ecc71' : '#e74c3c';
                 } else {
                     profitCell.textContent = 'N/A';
                     profitCell.className = 'na';
                 }
                 row.appendChild(profitCell);
 
-                // Materials detail
-                const detailCell = document.createElement('td');
-                detailCell.textContent = matDetailsParts.join(', ');
-                detailCell.style.fontSize = '0.85em';
-                detailCell.style.color = '#aaa';
-                row.appendChild(detailCell);
-
                 tbody.appendChild(row);
             });
-
-            // Show note if any row had incomplete data
-            document.getElementById('info-note').style.display = hasAnyIncomplete ? 'block' : 'none';
         }
 
-        // ==================== EVENTS ====================
-        document.getElementById('refresh-btn').addEventListener('click', fetchAllPrices);
-        document.getElementById('city-select').addEventListener('change', (e) => {
-            if (Object.keys(priceData).length > 0) {
-                renderTable(e.target.value);
-            }
+        // ==================== DEBUG BUTTON ====================
+        document.getElementById('toggle-debug').addEventListener('click', () => {
+            const box = document.getElementById('debug-box');
+            box.style.display = box.style.display === 'none' ? 'block' : 'none';
         });
+
+        // ==================== REFRESH ====================
+        document.getElementById('refresh-btn').addEventListener('click', fetchAllPrices);
 
         // Initial load
         fetchAllPrices();
