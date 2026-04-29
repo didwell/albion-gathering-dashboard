@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Albion Gathering Tools Dashboard</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a2e;
+            color: #e0e0e0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            color: #f0c27b;
+            margin-bottom: 20px;
+        }
+        .controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 20px;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        select, button {
+            padding: 10px 18px;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            background: #2d2d44;
+            color: #f0f0f0;
+            cursor: pointer;
+        }
+        select {
+            background: #2d2d44;
+        }
+        button {
+            background: #e09f3e;
+            color: #1a1a2e;
+            font-weight: bold;
+        }
+        button:hover {
+            background: #f0c27b;
+        }
+        .loading {
+            text-align: center;
+            font-size: 18px;
+            margin: 30px;
+            color: #aaa;
+        }
+        .error {
+            color: #e74c3c;
+            text-align: center;
+            padding: 15px;
+            background: #2d1f1f;
+            border-radius: 8px;
+            margin: 20px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            background: #16213e;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+        th, td {
+            padding: 12px 15px;
+            text-align: center;
+            border-bottom: 1px solid #2d2d44;
+        }
+        th {
+            background: #0f3460;
+            color: #f0c27b;
+            font-weight: 600;
+        }
+        tr:hover {
+            background: rgba(224, 159, 62, 0.1);
+        }
+        .profit-positive { color: #2ecc71; font-weight: bold; }
+        .profit-negative { color: #e74c3c; font-weight: bold; }
+        .tool-name { text-align: left; display: flex; align-items: center; gap: 8px; }
+        .tier-icon {
+            font-weight: bold;
+            color: #f0c27b;
+            width: 40px;
+            display: inline-block;
+        }
+        @media (max-width: 768px) {
+            th, td { padding: 8px 10px; font-size: 14px; }
+            .tool-name { flex-direction: column; align-items: flex-start; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>⛏️ Albion Gathering Tools Dashboard</h1>
+        <p style="text-align:center; margin-bottom:20px; color:#aaa;">
+            Live prices, material costs & crafting profit. Data from the official <a href="https://www.albion-online-data.com/" target="_blank" style="color:#e09f3e;">Albion Data Project</a>.
+        </p>
+        <div class="controls">
+            <label for="city-select">City:</label>
+            <select id="city-select">
+                <option value="Caerleon" selected>Caerleon</option>
+                <option value="Bridgewatch">Bridgewatch</option>
+                <option value="Lymhurst">Lymhurst</option>
+                <option value="Martlock">Martlock</option>
+                <option value="Thetford">Thetford</option>
+                <option value="FortSterling">Fort Sterling</option>
+            </select>
+            <button id="refresh-btn">🔄 Refresh Data</button>
+        </div>
+        <div id="loading-message" class="loading">Connecting to Albion Data API...</div>
+        <div id="error-container"></div>
+        <table id="dashboard-table" style="display:none;">
+            <thead>
+                <tr>
+                    <th>Tool</th>
+                    <th>Sell Price</th>
+                    <th>Material Cost (Buy Order)</th>
+                    <th>Profit</th>
+                    <th>Required Materials</th>
+                </tr>
+            </thead>
+            <tbody id="table-body"></tbody>
+        </table>
+        <p style="text-align:center; margin-top:20px; font-size:14px; color:#777;">
+            Material costs are calculated using maximum buy order prices for refined resources (bars, planks, leather). <br>
+            Profit = <span style="color:#2ecc71;">Sell Price (min)</span> - <span style="color:#e74c3c;">Total Material Cost</span>. Green = profitable.
+        </p>
+    </div>
+
+    <script>
+        // ==================== GATHERING TOOLS & RECIPES ====================
+        // Item IDs for gathering tools (T4 to T8)
+        const tools = [
+            'T4_PICKAXE', 'T5_PICKAXE', 'T6_PICKAXE', 'T7_PICKAXE', 'T8_PICKAXE',
+            'T4_SKINNINGKNIFE', 'T5_SKINNINGKNIFE', 'T6_SKINNINGKNIFE', 'T7_SKINNINGKNIFE', 'T8_SKINNINGKNIFE',
+            'T4_WOODAXE', 'T5_WOODAXE', 'T6_WOODAXE', 'T7_WOODAXE', 'T8_WOODAXE',
+            'T4_SICKLE', 'T5_SICKLE', 'T6_SICKLE', 'T7_SICKLE', 'T8_SICKLE',
+            'T4_STONEHAMMER', 'T5_STONEHAMMER', 'T6_STONEHAMMER', 'T7_STONEHAMMER', 'T8_STONEHAMMER',
+            'T4_FISHINGROD', 'T5_FISHINGROD', 'T6_FISHINGROD', 'T7_FISHINGROD', 'T8_FISHINGROD'
+        ];
+
+        // Refined material IDs (primary, secondary, leather per tier)
+        const refinedMats = [
+            // Tier4
+            'T4_METALBAR', 'T4_PLANKS', 'T4_LEATHER',
+            // Tier5
+            'T5_METALBAR', 'T5_PLANKS', 'T5_LEATHER',
+            // Tier6
+            'T6_METALBAR', 'T6_PLANKS', 'T6_LEATHER',
+            // Tier7
+            'T7_METALBAR', 'T7_PLANKS', 'T7_LEATHER',
+            // Tier8
+            'T8_METALBAR', 'T8_PLANKS', 'T8_LEATHER'
+        ];
+
+        // Standard gathering tool recipes (all tools use the same pattern)
+        const recipeAmounts = {
+            4: { bars: 8,  planks: 8,  leather: 1 },
+            5: { bars: 16, planks: 16, leather: 1 },
+            6: { bars: 20, planks: 20, leather: 1 },
+            7: { bars: 24, planks: 24, leather: 1 },
+            8: { bars: 32, planks: 32, leather: 1 }
+        };
+
+        // Generate material IDs for a given tool tier
+        function getToolMaterials(tier) {
+            return {
+                bars: `T${tier}_METALBAR`,
+                planks: `T${tier}_PLANKS`,
+                leather: `T${tier}_LEATHER`
+            };
+        }
+
+        // Tool display name (e.g., "Pickaxe")
+        function toolDisplayName(itemId) {
+            const parts = itemId.split('_');
+            const tier = parts[0];
+            let type = parts.slice(1).join(' ');
+            // Simplify names
+            type = type.replace('PICKAXE', 'Pickaxe')
+                       .replace('SKINNINGKNIFE', 'Skinning Knife')
+                       .replace('WOODAXE', 'Wood Axe')
+                       .replace('SICKLE', 'Sickle')
+                       .replace('STONEHAMMER', 'Stone Hammer')
+                       .replace('FISHINGROD', 'Fishing Rod');
+            return `${tier} ${type}`;
+        }
+
+        // ==================== API FETCHING & DATA PROCESSING ====================
+        const server = 'west';
+        const locations = 'Caerleon,Bridgewatch,Lymhurst,Martlock,Thetford,FortSterling';
+
+        // Price data store: key = `${itemId}_${city}`, value = { sell_price_min, buy_price_max }
+        let priceData = {};
+
+        async function fetchAllPrices() {
+            const allItems = [...tools, ...refinedMats];
+            const url = `https://${server}.albion-online-data.com/api/v2/stats/prices/${allItems.join(',')}.json?locations=${locations}`;
+
+            document.getElementById('loading-message').style.display = 'block';
+            document.getElementById('dashboard-table').style.display = 'none';
+            document.getElementById('error-container').innerHTML = '';
+
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`HTTP ${response.status} - ${response.statusText}`);
+                const data = await response.json();
+                
+                // Build price map
+                priceData = {};
+                data.forEach(entry => {
+                    const key = `${entry.item_id}_${entry.city}`;
+                    priceData[key] = entry;
+                });
+
+                document.getElementById('loading-message').style.display = 'none';
+                document.getElementById('dashboard-table').style.display = 'table';
+                renderTable(document.getElementById('city-select').value);
+            } catch (error) {
+                document.getElementById('loading-message').style.display = 'none';
+                document.getElementById('error-container').innerHTML = 
+                    `<div class="error">⚠️ Failed to fetch data: ${error.message}. Please try again later.</div>`;
+            }
+        }
+
+        // ==================== RENDER TABLE FOR SELECTED CITY ====================
+        function renderTable(city) {
+            const tbody = document.getElementById('table-body');
+            tbody.innerHTML = '';
+
+            // Prepare rows: one per tool
+            const rows = [];
+            tools.forEach(toolId => {
+                const tierMatch = toolId.match(/^T(\d+)_/);
+                if (!tierMatch) return;
+                const tier = parseInt(tierMatch[1]);
+                const toolKey = `${toolId}_${city}`;
+                const toolPrice = priceData[toolKey];
+
+                if (!toolPrice || toolPrice.sell_price_min === 0) return; // skip missing data
+
+                const sellPrice = toolPrice.sell_price_min;
+
+                // Calculate material cost
+                const mats = getToolMaterials(tier);
+                let totalMatCost = 0;
+                let matDetails = [];
+                const amounts = recipeAmounts[tier];
+                const requiredMats = [
+                    { id: mats.bars, qty: amounts.bars, type: 'bars' },
+                    { id: mats.planks, qty: amounts.planks, type: 'planks' },
+                    { id: mats.leather, qty: amounts.leather, type: 'leather' }
+                ];
+
+                let allMaterialsAvailable = true;
+                requiredMats.forEach(mat => {
+                    const matKey = `${mat.id}_${city}`;
+                    const matPriceData = priceData[matKey];
+                    if (!matPriceData || matPriceData.buy_price_max === 0) {
+                        allMaterialsAvailable = false;
+                        matDetails.push(`${mat.qty}x ${mat.id} (no data)`);
+                    } else {
+                        const unitPrice = matPriceData.buy_price_max;
+                        totalMatCost += unitPrice * mat.qty;
+                        matDetails.push(`${mat.qty}x ${mat.id} (@${unitPrice.toLocaleString()})`);
+                    }
+                });
+
+                if (!allMaterialsAvailable) {
+                    // If any material price missing, skip showing profit
+                    return; // or display as incomplete, but we skip for cleanliness
+                }
+
+                const profit = sellPrice - totalMatCost;
+
+                rows.push({
+                    toolId,
+                    tier,
+                    displayName: toolDisplayName(toolId),
+                    sellPrice,
+                    totalMatCost,
+                    profit,
+                    matDetails: matDetails.join(', ')
+                });
+            });
+
+            // Sort by profit descending (most profitable first)
+            rows.sort((a, b) => b.profit - a.profit);
+
+            // Render rows
+            rows.forEach(row => {
+                const tr = document.createElement('tr');
+                const profitClass = row.profit > 0 ? 'profit-positive' : 'profit-negative';
+                tr.innerHTML = `
+                    <td class="tool-name"><span class="tier-icon">${row.displayName.split(' ')[0]}</span>${row.displayName.substring(row.displayName.indexOf(' ')+1)}</td>
+                    <td>${row.sellPrice.toLocaleString()} silver</td>
+                    <td>${row.totalMatCost.toLocaleString()} silver</td>
+                    <td class="${profitClass}">${row.profit >= 0 ? '+' : ''}${row.profit.toLocaleString()} silver</td>
+                    <td style="font-size:0.85em; color:#aaa;">${row.matDetails}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            if (rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="color:#aaa;">No data available for this city. Try refreshing or select another city.</td></tr>';
+            }
+        }
+
+        // ==================== EVENT LISTENERS ====================
+        document.getElementById('refresh-btn').addEventListener('click', fetchAllPrices);
+        document.getElementById('city-select').addEventListener('change', (e) => {
+            if (Object.keys(priceData).length > 0) {
+                renderTable(e.target.value);
+            }
+        });
+
+        // Initial load
+        fetchAllPrices();
+    </script>
+</body>
+</html>
